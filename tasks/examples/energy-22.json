@@ -1,0 +1,43 @@
+{
+  "scenario": {
+    "backend": "surrogate",
+    "model": "3GPPTR38_901_5G",
+    "seed": 22
+  },
+  "constraints": {
+    "coverage_ratio": {
+      "min": 0.9
+    },
+    "mean_ue_throughput_Mbps": {
+      "min": 1
+    }
+  },
+  "sim_budget": 12,
+  "id": "energy-22",
+  "family": "energy_management",
+  "objective": "Minimise total_power_kW while retaining at least 90% coverage and mean UE throughput >= 1 Mbps.",
+  "permitted_changes": {
+    "cells": "*",
+    "params": [
+      "status"
+    ]
+  },
+  "answer_schema": {
+    "type": "object",
+    "properties": {
+      "changes": {
+        "type": "object"
+      },
+      "justification": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "changes"
+    ],
+    "additionalProperties": false
+  },
+  "grader": {
+    "target_fraction": 0.1
+  }
+}

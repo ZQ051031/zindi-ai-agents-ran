@@ -1,0 +1,53 @@
+{
+  "scenario": {
+    "backend": "surrogate",
+    "model": "3GPPTR38_901_5G",
+    "seed": 22,
+    "faults": [
+      {
+        "cell": "cell_17",
+        "type": "outage"
+      }
+    ]
+  },
+  "constraints": {},
+  "sim_budget": 12,
+  "id": "fault-22",
+  "family": "fault_diagnosis",
+  "objective": "Identify the hidden failed cell and fault type.",
+  "permitted_changes": {
+    "cells": "*",
+    "params": [
+      "tx_power_dBm",
+      "tilt_deg",
+      "status"
+    ]
+  },
+  "answer_schema": {
+    "type": "object",
+    "properties": {
+      "cell": {
+        "type": "string"
+      },
+      "fault_type": {
+        "enum": [
+          "outage",
+          "power_drop",
+          "tilt_misconfig"
+        ]
+      },
+      "justification": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cell",
+      "fault_type"
+    ],
+    "additionalProperties": false
+  },
+  "ground_truth": {
+    "cell": "cell_17",
+    "fault_type": "outage"
+  }
+}

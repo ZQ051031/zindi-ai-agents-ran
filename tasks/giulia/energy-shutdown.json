@@ -1,0 +1,11 @@
+{
+  "id": "giulia-energy-shutdown",
+  "family": "energy_management",
+  "scenario": {"backend": "giulia", "model": "3GPPTR38_901_5G", "seed": 0},
+  "objective": "Reduce total network power by optionally shutting cell_0, keeping mean UE throughput at least 160 Mbps.",
+  "permitted_changes": {"cells": ["cell_0"], "params": ["status"]},
+  "constraints": {"mean_ue_throughput_Mbps": {"min": 160}},
+  "answer_schema": {"type": "object", "properties": {"changes": {"type": "object"}, "justification": {"type": "string"}}, "required": ["changes"], "additionalProperties": false},
+  "sim_budget": 1,
+  "grader": {"metric": "total_power_kW", "direction": "min", "target_fraction": 0.005}
+}

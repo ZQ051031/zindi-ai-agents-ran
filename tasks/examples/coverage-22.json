@@ -1,0 +1,42 @@
+{
+  "scenario": {
+    "backend": "surrogate",
+    "model": "3GPPTR38_901_5G",
+    "seed": 22
+  },
+  "constraints": {
+    "total_power_kW": {
+      "max": 15
+    }
+  },
+  "sim_budget": 12,
+  "id": "coverage-22",
+  "family": "coverage_optimisation",
+  "objective": "Maximise coverage_ratio by tuning sector tilt and transmit power.",
+  "permitted_changes": {
+    "cells": "*",
+    "params": [
+      "tx_power_dBm",
+      "tilt_deg"
+    ]
+  },
+  "answer_schema": {
+    "type": "object",
+    "properties": {
+      "changes": {
+        "type": "object"
+      },
+      "justification": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "changes"
+    ],
+    "additionalProperties": false
+  },
+  "grader": {
+    "metric": "coverage_ratio",
+    "target_fraction": 0.02
+  }
+}

@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ran-agent"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = ["numpy", "requests", "jsonschema", "pyyaml"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+ran-agent = "ran_agent.eval:main"
+
+[tool.setuptools.packages.find]
+include = ["ran_agent*"]
+
+[tool.pytest.ini_options]
+markers = ["giulia: requires a Giulia installation"]
+testpaths = ["tests"]

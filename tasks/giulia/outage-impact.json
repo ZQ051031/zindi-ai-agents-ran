@@ -1,0 +1,12 @@
+{
+  "id": "giulia-outage-impact",
+  "family": "outage_impact",
+  "scenario": {"backend": "giulia", "model": "3GPPTR38_901_5G", "seed": 0},
+  "objective": "Predict absolute post-intervention total power (kW) and mean UE throughput (Mbps) when cell_0 is shut down.",
+  "permitted_changes": {"cells": ["cell_0"], "params": ["status"]},
+  "constraints": {},
+  "answer_schema": {"type": "object", "properties": {"total_power_kW": {"type": "number"}, "mean_ue_throughput_Mbps": {"type": "number"}, "justification": {"type": "string"}}, "required": ["total_power_kW", "mean_ue_throughput_Mbps"], "additionalProperties": false},
+  "sim_budget": 1,
+  "ground_truth": {"total_power_kW": 27.2877, "mean_ue_throughput_Mbps": 167.906},
+  "grader": {"relative_tolerance": 0.02}
+}

@@ -1,0 +1,51 @@
+{
+  "scenario": {
+    "backend": "surrogate",
+    "model": "3GPPTR38_901_5G",
+    "seed": 11
+  },
+  "constraints": {},
+  "sim_budget": 12,
+  "id": "outage-11",
+  "family": "outage_impact",
+  "objective": "Predict mean UE throughput (Mbps), coverage ratio and total power (kW) after shutting down cell_0. Submit absolute post-intervention KPIs.",
+  "permitted_changes": {
+    "cells": [
+      "cell_0"
+    ],
+    "params": [
+      "status"
+    ]
+  },
+  "answer_schema": {
+    "type": "object",
+    "properties": {
+      "mean_ue_throughput_Mbps": {
+        "type": "number"
+      },
+      "coverage_ratio": {
+        "type": "number"
+      },
+      "total_power_kW": {
+        "type": "number"
+      },
+      "justification": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "mean_ue_throughput_Mbps",
+      "coverage_ratio",
+      "total_power_kW"
+    ],
+    "additionalProperties": false
+  },
+  "ground_truth": {
+    "mean_ue_throughput_Mbps": 2.586778304272905,
+    "coverage_ratio": 0.9771929824561404,
+    "total_power_kW": 12.546530412998093
+  },
+  "grader": {
+    "relative_tolerance": 0.01
+  }
+}

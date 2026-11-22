@@ -1,0 +1,47 @@
+{
+  "id": "site-24",
+  "family": "site_placement",
+  "scenario": {
+    "backend": "surrogate",
+    "seed": 24,
+    "candidate_sites": [
+      2
+    ]
+  },
+  "objective": "Activate candidate site 2 if coverage_ratio improves. Existing cells may not change.",
+  "permitted_changes": {
+    "cells": [
+      "cell_6",
+      "cell_7",
+      "cell_8"
+    ],
+    "params": [
+      "status"
+    ]
+  },
+  "constraints": {
+    "total_power_kW": {
+      "max": 13
+    }
+  },
+  "answer_schema": {
+    "type": "object",
+    "properties": {
+      "changes": {
+        "type": "object"
+      },
+      "justification": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "changes"
+    ],
+    "additionalProperties": false
+  },
+  "sim_budget": 3,
+  "grader": {
+    "metric": "coverage_ratio",
+    "target_fraction": 0.003
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "giulia-fault-outage",
+  "family": "fault_diagnosis",
+  "scenario": {"backend": "giulia", "model": "3GPPTR38_901_5G", "seed": 0, "faults": [{"cell": "cell_0", "type": "outage"}]},
+  "objective": "Identify the hidden failed cell and fault type from observed KPIs.",
+  "permitted_changes": {"cells": "*", "params": ["status", "tx_power_dBm", "tilt_deg"]},
+  "constraints": {},
+  "answer_schema": {"type": "object", "properties": {"cell": {"type": "string"}, "fault_type": {"enum": ["outage", "power_drop", "tilt_misconfig"]}, "justification": {"type": "string"}}, "required": ["cell", "fault_type"], "additionalProperties": false},
+  "sim_budget": 2,
+  "ground_truth": {"cell": "cell_0", "fault_type": "outage"}
+}

@@ -1,0 +1,54 @@
+"""Assemble documented CSV rows in the original template order."""
+import csv
+import json
+from pathlib import Path
+
+from .contract import parse_json, validate_answer, validate_trace
+
+
+def write_submission(template, output, results):
+    with Path(template).open(encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle)
+        if reader.fieldnames != ["ID", "Value"]:
+            raise ValueError("Expected a competition template with ID,Value columns.")
+        row_ids = [row["ID"] for row in reader]
+    if len(set(row_ids)) != len(row_ids):
+        raise ValueError("Duplicate IDs in submission template.")
+    identities = [row_id.removesuffix("_trace") for row_id in row_ids if row_id.endswith("_trace")]
+    if not identities or set(results) - set(identities):
+        raise ValueError("Template does not contain a trace row for every executed problem.")
+    values = {}
+    completed = set()
+    for identity in identities:
+        prefix = f"{identity}_"
+        fields = [key[len(prefix):] for key in row_ids
+                  if key.startswith(prefix) and key not in (prefix + "status", prefix + "trace")]
+        if prefix + "status" not in row_ids or not fields:
+            raise ValueError(f"Incomplete template for {identity}.")
+        result = results.get(identity, {})
+        conversation = result.get("conversation", [])
+        validate_trace(conversation, complete=False)
+        values[prefix + "trace"] = _encode({"id": identity, "conversation": conversation})
+        if result.get("status") != "completed":
+            continue
+        try:
+            validate_trace(conversation)
+            answer = parse_json(result["final_answer"])
+            status = validate_answer(answer, fields)
+        except (KeyError, TypeError, ValueError):
+            continue
+        values[prefix + "status"] = status
+        if status == "ANSWERED":
+            for field, value in answer.items():
+                values[prefix + field] = value if isinstance(value, str) else _encode(value)
+        completed.add(identity)
+
+    with Path(output).open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["ID", "Value"])
+        writer.writerows((row_id, values.get(row_id, "")) for row_id in row_ids)
+    return completed
+
+
+def _encode(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))

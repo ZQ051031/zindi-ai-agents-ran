@@ -223,21 +223,42 @@ def test_positive_budget_requires_simulation_for_every_prompt(services, prompt, 
     assert {"role": "user", "content": "Collect a successful Giulia simulation result before answering."} in result["conversation"]
 
 
-def test_unknown_budget_requires_result_without_dispatching_new_run(services):
+def test_unknown_budget_accepts_inspection_without_dispatching_new_run(services):
     agent, task, responses, events = services
     task["prompt"] = "What is the configured network scenario?\nOutput fields: `scenario`"
     assert run_budget(task) is None
     responses.extend([
-        {"tool_calls": [call("inspect_network")]},
         {"content": '{"scenario":"unverified"}'},
-        {"tool_calls": [call("run_simulation"), call("get_simulation_results", '{"sim_id":"a"}')]},
+        {"tool_calls": [call("run_simulation"), call("inspect_network")]},
+        {"content": '{"scenario":"UMa"}'},
+        {"tool_calls": [call("get_simulation_results", '{"sim_id":"a"}')]},
         {"content": '{"scenario":"UMa"}'},
     ])
     result = agent.run(task)
     assert result["status"] == "completed"
     assert json.loads(result["final_answer"]) == {"scenario": "UMa"}
-    assert ("/api/get_simulation_results", {"sim_id": "a"}) in events
-    assert not any(event[0] == "/api/run_simulation" for event in events)
+    assert [event for event in events if event[0] != "model"] == [("/api/inspect_network", {})]
+    assert "Collect successful Giulia observations before answering." in json.dumps(result["conversation"])
+
+
+@pytest.mark.parametrize("instruction", [
+    "Do not run simulations.",
+    "No simulations.",
+    "Report the scenario without simulating.",
+])
+def test_explicit_no_run_instruction_overrides_numeric_budget(services, instruction):
+    agent, task, responses, events = services
+    task["prompt"] = f"Simulation budget: 2.\n{instruction}\nOutput fields: `scenario`"
+    task["max_runs"] = 2
+    assert run_budget(task) == 0
+    responses.extend([
+        {"tool_calls": [call("run_simulation"), call("inspect_network")]},
+        {"content": '{"scenario":"UMa"}'},
+    ])
+    result = agent.run(task)
+    assert result["status"] == "completed"
+    assert json.loads(result["final_answer"]) == {"scenario": "UMa"}
+    assert [event for event in events if event[0] != "model"] == [("/api/inspect_network", {})]
 
 
 def test_quota_error_stops_further_requests_and_preserves_call(services):
@@ -264,6 +285,7 @@ def test_parse_task_fields_and_limit():
             'Expected output:\n```json\n{"site_id": 1, "output_Mbps": 0}\n```'}
     assert run_budget(task) == 3
     assert run_budget({"prompt": "**Simulation budget (`max_runs`):** 4 runs."}) == 4
+    assert run_budget({"prompt": "No simulations have been run yet. Simulation budget: 2."}) == 2
     assert requested_fields(task) == ("site_id", "output_Mbps")
     assert run_budget({**task, "max_runs": 2}) == 2
     assert requested_fields({**task, "output_fields": ["other"]}) == ("other",)

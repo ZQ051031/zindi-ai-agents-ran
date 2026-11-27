@@ -64,6 +64,15 @@ def requested_fields(task):
 
 
 def run_budget(task):
+    prompt = task["prompt"]
+    if re.search(
+        r"\b(?:do\s+not\s+run\s+(?:any\s+)?simulations?"
+        r"|without\s+(?:simulating|running\s+(?:any\s+)?simulations?))\b"
+        r"|\bno\s+simulations?\b(?=[ \t]*(?:[.!?;,:)]|\n|$)"
+        r"|[ \t]+(?:please|(?:are[ \t]+)?(?:allowed|permitted|required|needed))\b)",
+        prompt, re.I,
+    ):
+        return 0
     patterns = (
         r"\b(?:max_runs|simulation\s+budget|maximum\s+(?:number\s+of\s+)?simulation\s+runs)"
         r"\b(?:\s*\(\s*`?max_runs`?\s*\))?[\s*:`=\-]*(\d+)\b",
@@ -71,7 +80,7 @@ def run_budget(task):
         r"\s+simulations?\b",
     )
     budgets = [int(value) for pattern in patterns
-               for value in re.findall(pattern, task["prompt"], re.I)]
+               for value in re.findall(pattern, prompt, re.I)]
     if type(task.get("max_runs")) is int:
         budgets.append(task["max_runs"])
     return min(budgets, default=None)

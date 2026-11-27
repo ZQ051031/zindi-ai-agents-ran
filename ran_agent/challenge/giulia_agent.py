@@ -263,7 +263,7 @@ class GiuliaAgent(Agent):
                         status = validate_answer(answer, fields)
                         if not observations:
                             raise ValueError("Collect successful Giulia observations before answering.")
-                        if status == "ANSWERED" and budget != 0 and not simulation_observed:
+                        if status == "ANSWERED" and budget is not None and budget > 0 and not simulation_observed:
                             raise ValueError("Collect a successful Giulia simulation result before answering.")
                     except ValueError as exc:
                         repair = str(exc) if not isinstance(exc, json.JSONDecodeError) else "Return only the requested JSON object."

@@ -6,7 +6,7 @@ from threading import Thread
 import pytest
 
 from ran_agent.challenge.contract import requested_fields, run_budget, validate_trace
-from ran_agent.challenge.giulia_agent import GiuliaAgent
+from ran_agent.challenge.giulia_agent import GiuliaAgent, _requires_simulation
 from ran_agent.challenge.submission import write_submission
 
 
@@ -180,6 +180,7 @@ def test_simulation_acknowledgement_requires_a_result_read(services):
     [
         ("Report the scenario. Simulation budget: 0.", {"scenario": "UMa"}),
         ("What is the configured network scenario? Simulation budget: 1.", {"scenario": "UMa"}),
+        ("What is the configured network scenario? Simulation budget: 1 run.", {"scenario": "UMa"}),
         ("Run baseline. Simulation budget: 1.", {"status": "NOT_SOLVABLE"}),
     ],
 )
@@ -191,6 +192,22 @@ def test_simulation_not_required_for_configuration_only_or_not_solvable(services
     assert result["status"] == "completed"
     assert json.loads(result["final_answer"]) == answer
     assert not any(event[0] == "/api/run_simulation" for event in events)
+
+
+@pytest.mark.parametrize(
+    ("prompt", "fields", "required"),
+    [
+        ("Compare the configured transmit power settings at sites 1 and 2.", ("tx_power_dBm",), False),
+        ("Scenario: The network's coverage varies.\nObjective: Identify the cell marked as in outage.",
+         ("cell_id",), False),
+        ("Which site gives the best coverage after the change?", ("site_id",), True),
+        ("Report the requested fields.", ("meanSINR",), True),
+        ("Find the best site.", ("total_power_kW",), True),
+        ("Scenario: Network congestion.\nObjective: Run 2 simulations and select a site.", ("site_id",), True),
+    ],
+)
+def test_simulation_requirement_comes_from_objective_or_outputs(prompt, fields, required):
+    assert _requires_simulation(prompt + "\nSimulation budget: 2 runs.", 2, fields) is required
 
 
 def test_quota_error_stops_further_requests_and_preserves_call(services):

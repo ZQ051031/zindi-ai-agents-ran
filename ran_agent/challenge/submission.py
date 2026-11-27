@@ -1,7 +1,9 @@
 """Assemble documented CSV rows in the original template order."""
 import csv
 import json
+import os
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from .contract import parse_json, validate_answer, validate_trace
 
@@ -43,10 +45,19 @@ def write_submission(template, output, results):
                 values[prefix + field] = value if isinstance(value, str) else _encode(value)
         completed.add(identity)
 
-    with Path(output).open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.writer(handle)
-        writer.writerow(["ID", "Value"])
-        writer.writerows((row_id, values.get(row_id, "")) for row_id in row_ids)
+    output = Path(output)
+    temporary = None
+    try:
+        with NamedTemporaryFile(mode="w", dir=output.parent, encoding="utf-8",
+                                newline="", delete=False) as handle:
+            temporary = Path(handle.name)
+            writer = csv.writer(handle)
+            writer.writerow(["ID", "Value"])
+            writer.writerows((row_id, values.get(row_id, "")) for row_id in row_ids)
+        os.replace(temporary, output)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
     return completed
 
 

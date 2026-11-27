@@ -65,14 +65,6 @@ def requested_fields(task):
 
 def run_budget(task):
     prompt = task["prompt"]
-    if re.search(
-        r"\b(?:do\s+not\s+run\s+(?:any\s+)?simulations?"
-        r"|without\s+(?:simulating|running\s+(?:any\s+)?simulations?))\b"
-        r"|\bno\s+simulations?\b(?=[ \t]*(?:[.!?;,:)]|\n|$)"
-        r"|[ \t]+(?:please|(?:are[ \t]+)?(?:allowed|permitted|required|needed))\b)",
-        prompt, re.I,
-    ):
-        return 0
     patterns = (
         r"\b(?:max_runs|simulation\s+budget|maximum\s+(?:number\s+of\s+)?simulation\s+runs)"
         r"\b(?:\s*\(\s*`?max_runs`?\s*\))?[\s*:`=\-]*(\d+)\b",
@@ -83,7 +75,16 @@ def run_budget(task):
                for value in re.findall(pattern, prompt, re.I)]
     if type(task.get("max_runs")) is int:
         budgets.append(task["max_runs"])
-    return min(budgets, default=None)
+    if budgets:
+        return min(budgets)
+    if re.search(
+        r"\b(?:do\s+not\s+run\s+(?:any\s+)?simulations?|must\s+not\s+simulate"
+        r"|without\s+(?:simulating|running\s+(?:any\s+)?simulations?))\b"
+        r"|^[ \t]*no[ \t]+simulations?(?:[ \t]+(?:are[ \t]+)?(?:allowed|permitted))?[.!]?[ \t]*$",
+        prompt, re.I | re.M,
+    ):
+        return 0
+    return None
 
 
 def validate_trace(conversation, *, complete=True):

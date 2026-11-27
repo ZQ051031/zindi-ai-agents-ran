@@ -203,6 +203,7 @@ def test_simulation_not_required_for_zero_budget_or_not_solvable(services, promp
         ("Report the configured baseline transmit power.\nSimulation budget: 1 run.", "baseline_tx_power_dBm"),
         ("What is the configured network scenario? Simulation budget: 1.", "scenario"),
         ("What is the configured network scenario? Simulation budget: 1 run.", "scenario"),
+        ("If there are no simulations, run the baseline. Simulation budget: 1.", "mean_Mbps"),
     ],
 )
 def test_positive_budget_requires_simulation_for_every_prompt(services, prompt, field):
@@ -243,13 +244,15 @@ def test_unknown_budget_accepts_inspection_without_dispatching_new_run(services)
 
 @pytest.mark.parametrize("instruction", [
     "Do not run simulations.",
+    "Do not run any simulations.",
+    "You must not simulate.",
     "No simulations.",
     "Report the scenario without simulating.",
+    "Report the scenario without running simulations.",
 ])
-def test_explicit_no_run_instruction_overrides_numeric_budget(services, instruction):
+def test_explicit_no_run_instruction_sets_zero_without_numeric_budget(services, instruction):
     agent, task, responses, events = services
-    task["prompt"] = f"Simulation budget: 2.\n{instruction}\nOutput fields: `scenario`"
-    task["max_runs"] = 2
+    task["prompt"] = f"{instruction}\nOutput fields: `scenario`"
     assert run_budget(task) == 0
     responses.extend([
         {"tool_calls": [call("run_simulation"), call("inspect_network")]},
@@ -286,6 +289,9 @@ def test_parse_task_fields_and_limit():
     assert run_budget(task) == 3
     assert run_budget({"prompt": "**Simulation budget (`max_runs`):** 4 runs."}) == 4
     assert run_budget({"prompt": "No simulations have been run yet. Simulation budget: 2."}) == 2
+    assert run_budget({"prompt": "If there are no simulations, run the baseline."}) is None
+    assert run_budget({"prompt": "Do not run simulations. Simulation budget: 2."}) == 2
+    assert run_budget({"prompt": "Do not run simulations.", "max_runs": 2}) == 2
     assert requested_fields(task) == ("site_id", "output_Mbps")
     assert run_budget({**task, "max_runs": 2}) == 2
     assert requested_fields({**task, "output_fields": ["other"]}) == ("other",)

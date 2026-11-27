@@ -64,6 +64,34 @@ def _answer(content):
     return parse_json(fenced[1] if fenced else content)
 
 
+def _requires_simulation(prompt, budget):
+    if budget == 0 or re.search(
+        r"\b(?:without (?:running )?(?:any )?simulations?|"
+        r"do not run (?:any )?simulations?|no simulations? (?:are )?(?:needed|required|allowed))\b",
+        prompt, re.I,
+    ):
+        return False
+    config_question = re.match(
+        r"\s*(?:what (?:is|are) the (?:currently |nominally )?configured\b|"
+        r"(?:inspect|list|report|read) (?:the )?(?:current |nominal )?(?:network )?configuration\b)",
+        prompt, re.I,
+    )
+    return not config_question or bool(re.search(
+        r"\b(?:run|perform|compare|measure|evaluate|estimate|simulate)\b", prompt, re.I,
+    ))
+
+
+def _has_simulation_result(name, data):
+    if name != "run_simulation" and not re.fullmatch(
+        r"(?:(?:get|read|fetch|list)_)?simulation_(?:results?|reports?|metrics|kpis)", name,
+    ):
+        return False
+    if isinstance(data, dict):
+        metadata = {"status", "success", "id", "sim_id", "simulation_id", "job_id", "message"}
+        return any(key not in metadata and value not in (None, "", {}, []) for key, value in data.items())
+    return isinstance(data, list) and bool(data)
+
+
 class GiuliaAgent(Agent):
     def __init__(self, model, model_url, model_api_key=None):
         super().__init__(model=model, model_url=model_url, model_api_key=model_api_key)
@@ -220,6 +248,7 @@ class GiuliaAgent(Agent):
             self._record({"role": "user", "content": task["prompt"]})
             fields = requested_fields(task)
             budget = run_budget(task)
+            simulation_required = _requires_simulation(task["prompt"], budget)
             giulia = task["giulia"]
             url = giulia["url"].rstrip("/")
             headers = {"X-API-Key": giulia["api_key"], "X-Workspace-ID": giulia["workspace_id"]}
@@ -227,6 +256,7 @@ class GiuliaAgent(Agent):
             tools = self._discover(url, headers)
             names = {tool["function"]["name"] for tool in tools}
             observations = runs = 0
+            simulation_observed = False
             for _ in range(48):
                 calls, content, malformed = self._chat(tools, model_headers, not observations)
                 if calls:
@@ -241,14 +271,18 @@ class GiuliaAgent(Agent):
                         self._record({"role": "tool", "tool_call_id": call["id"],
                                       "content": json.dumps(self._redact(response), ensure_ascii=False)})
                         observations += observed
+                        if observed and _has_simulation_result(call["function"]["name"], response):
+                            simulation_observed = True
                     if not malformed:
                         continue
                 elif not malformed:
                     try:
                         answer = _answer(content)
-                        validate_answer(answer, fields)
+                        status = validate_answer(answer, fields)
                         if not observations:
                             raise ValueError("Collect successful Giulia observations before answering.")
+                        if status == "ANSWERED" and simulation_required and not simulation_observed:
+                            raise ValueError("Collect a successful Giulia simulation result before answering.")
                     except ValueError as exc:
                         repair = str(exc) if not isinstance(exc, json.JSONDecodeError) else "Return only the requested JSON object."
                     else:

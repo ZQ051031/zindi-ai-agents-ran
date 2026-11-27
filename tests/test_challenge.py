@@ -18,7 +18,7 @@ MODEL_KEY = "mock-model-credential"
 def services():
     responses = []
     events = []
-    tools = ["inspect_network", "run_simulation"]
+    tools = ["inspect_network", "run_simulation", "get_simulation_results"]
 
     class Handler(BaseHTTPRequestHandler):
         def send_json(self, data, code=200):
@@ -56,13 +56,15 @@ def services():
                 if callable(next_message):
                     next_message = next_message()
                 self.send_json({"choices": [{"message": next_message}]})
-            elif self.path in ("/api/inspect_network", "/api/run_simulation"):
+            elif self.path.removeprefix("/api/") in tools:
                 self.giulia_auth()
                 events.append((self.path, data))
                 if self.path == "/api/inspect_network":
                     self.send_json({"scenario": "UMa", "echoed_key": GIULIA_KEY})
                 elif data.get("quota_test"):
                     self.send_json({"error": "included quota exhausted"}, code=429)
+                elif data.get("ack_only"):
+                    self.send_json({"status": "completed", "sim_id": "a"})
                 else:
                     self.send_json({"status": "completed", "mean_throughput_Mbps": 7.597})
             else:
@@ -143,6 +145,52 @@ def test_kill_during_model_request_prevents_tool_dispatch(services):
     assert [event[0] for event in events] == ["model"]
     assert result["conversation"][-1]["content"] == task["prompt"]
     validate_trace(result["conversation"], complete=False)
+
+
+def test_simulation_answer_rejects_configuration_only_evidence(services):
+    agent, task, responses, events = services
+    responses.extend([
+        {"tool_calls": [call("inspect_network")]},
+        {"content": '{"mean_Mbps":999}'},
+        {"tool_calls": [call("run_simulation")]},
+        {"content": '{"mean_Mbps":7.597}'},
+    ])
+    result = agent.run(task)
+    assert result["status"] == "completed"
+    assert json.loads(result["final_answer"]) == {"mean_Mbps": 7.597}
+    assert any(event[0] == "/api/run_simulation" for event in events)
+
+
+def test_simulation_acknowledgement_requires_a_result_read(services):
+    agent, task, responses, events = services
+    responses.extend([
+        {"tool_calls": [call("inspect_network"), call("run_simulation", '{"ack_only":true}')]},
+        {"content": '{"mean_Mbps":999}'},
+        {"tool_calls": [call("get_simulation_results", '{"sim_id":"a"}')]},
+        {"content": '{"mean_Mbps":7.597}'},
+    ])
+    result = agent.run(task)
+    assert result["status"] == "completed"
+    assert json.loads(result["final_answer"]) == {"mean_Mbps": 7.597}
+    assert ("/api/get_simulation_results", {"sim_id": "a"}) in events
+
+
+@pytest.mark.parametrize(
+    ("prompt", "answer"),
+    [
+        ("Report the scenario. Simulation budget: 0.", {"scenario": "UMa"}),
+        ("What is the configured network scenario? Simulation budget: 1.", {"scenario": "UMa"}),
+        ("Run baseline. Simulation budget: 1.", {"status": "NOT_SOLVABLE"}),
+    ],
+)
+def test_simulation_not_required_for_configuration_only_or_not_solvable(services, prompt, answer):
+    agent, task, responses, events = services
+    task["prompt"] = prompt + "\nOutput fields: `scenario`"
+    responses.extend([{"tool_calls": [call("inspect_network")]}, {"content": json.dumps(answer)}])
+    result = agent.run(task)
+    assert result["status"] == "completed"
+    assert json.loads(result["final_answer"]) == answer
+    assert not any(event[0] == "/api/run_simulation" for event in events)
 
 
 def test_quota_error_stops_further_requests_and_preserves_call(services):

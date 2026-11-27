@@ -63,22 +63,14 @@ def requested_fields(task):
     return ()
 
 
-_BUDGET_PATTERNS = (
-    r"\b(?:max_runs|simulation\s+budget|maximum\s+(?:number\s+of\s+)?simulation\s+runs)"
-    r"\b(?:\s*\(\s*`?max_runs`?\s*\))?[\s*:`=\-]*(\d+)\b(?:[ \t]+(?:simulation[ \t]+)?runs?\b)?",
-    r"\b(?:at\s+most|up\s+to|maximum\s+of|no\s+more\s+than)\s+\*{0,2}(\d+)\*{0,2}"
-    r"\s+simulations?\b(?:[ \t]+runs?\b)?",
-)
-
-
-def without_run_budget(prompt):
-    for pattern in _BUDGET_PATTERNS:
-        prompt = re.sub(pattern, "", prompt, flags=re.I)
-    return prompt
-
-
 def run_budget(task):
-    budgets = [int(value) for pattern in _BUDGET_PATTERNS
+    patterns = (
+        r"\b(?:max_runs|simulation\s+budget|maximum\s+(?:number\s+of\s+)?simulation\s+runs)"
+        r"\b(?:\s*\(\s*`?max_runs`?\s*\))?[\s*:`=\-]*(\d+)\b",
+        r"\b(?:at\s+most|up\s+to|maximum\s+of|no\s+more\s+than)\s+\*{0,2}(\d+)\*{0,2}"
+        r"\s+simulations?\b",
+    )
+    budgets = [int(value) for pattern in patterns
                for value in re.findall(pattern, task["prompt"], re.I)]
     if type(task.get("max_runs")) is int:
         budgets.append(task["max_runs"])

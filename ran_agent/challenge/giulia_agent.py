@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 import requests
 
-from .contract import parse_json, requested_fields, run_budget, validate_answer, without_run_budget
+from .contract import parse_json, requested_fields, run_budget, validate_answer
 
 try:
     from agent import Agent
@@ -62,55 +62,6 @@ def _text_function(payload):
 def _answer(content):
     fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", content, re.I | re.S)
     return parse_json(fenced[1] if fenced else content)
-
-
-def _asks_for_simulated_metric(text):
-    text = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text).replace("_", " ").lower()
-    metric = re.search(
-        r"\b(?:throughput|[mg]bps|sinr|rsrp|rsrq|coverage|outage (?:rate|probability)|latency|spectral efficiency|"
-        r"power|energy|consumption|kw|kwh)\b", text,
-    )
-    if not metric:
-        return False
-    if re.search(r"\b(?:baseline|after|before|delta|change|measured|simulated|saved|savings|consumption)\b", text):
-        return True
-    if re.search(
-        r"\b(?:configured|configuration|nominal|settings?|thresholds?|targets?|transmit|tx)\b", text,
-    ):
-        return False
-    return metric[0] not in ("power", "energy") or bool(
-        re.search(r"\b(?:measure|estimate|evaluate|total|network)\b", text)
-    )
-
-
-def _requires_simulation(prompt, budget, fields=()):
-    if budget == 0 or re.search(
-        r"\b(?:without (?:running )?(?:any )?simulations?|"
-        r"do not run (?:any )?simulations?|no simulations? (?:are )?(?:needed|required|allowed))\b",
-        prompt, re.I,
-    ):
-        return False
-    prompt = without_run_budget(prompt)
-    sections = re.split(
-        r"(?im)^[ \t]*(?:[#*]+[ \t]*)?"
-        r"(objective|goal|question|task|scenario|constraints|permitted changes|"
-        r"output fields|required answer fields|answer format|expected output)"
-        r"(?:\*\*)?[ \t]*:[ \t]*(?:\*\*)?",
-        prompt,
-    )
-    objectives = [body for heading, body in zip(sections[1::2], sections[2::2])
-                  if heading.lower() in {"objective", "goal", "question", "task"}]
-    if not objectives:
-        objectives = [sections[0]]
-    if any(_asks_for_simulated_metric(field) for field in fields):
-        return True
-    return any(
-        re.search(r"\b(?:simulate|run (?:(?:the|a|one|\d+) )?(?:baseline|simulations?)|simulation results?)\b",
-                  objective, re.I)
-        or any(_asks_for_simulated_metric(sentence)
-               for sentence in re.split(r"(?<=[.!?])[ \t]+|\n", objective))
-        for objective in objectives
-    )
 
 
 def _has_simulation_result(name, data):
@@ -280,7 +231,6 @@ class GiuliaAgent(Agent):
             self._record({"role": "user", "content": task["prompt"]})
             fields = requested_fields(task)
             budget = run_budget(task)
-            simulation_required = _requires_simulation(task["prompt"], budget, fields)
             giulia = task["giulia"]
             url = giulia["url"].rstrip("/")
             headers = {"X-API-Key": giulia["api_key"], "X-Workspace-ID": giulia["workspace_id"]}
@@ -313,7 +263,7 @@ class GiuliaAgent(Agent):
                         status = validate_answer(answer, fields)
                         if not observations:
                             raise ValueError("Collect successful Giulia observations before answering.")
-                        if status == "ANSWERED" and simulation_required and not simulation_observed:
+                        if status == "ANSWERED" and budget != 0 and not simulation_observed:
                             raise ValueError("Collect a successful Giulia simulation result before answering.")
                     except ValueError as exc:
                         repair = str(exc) if not isinstance(exc, json.JSONDecodeError) else "Return only the requested JSON object."

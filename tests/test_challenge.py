@@ -6,7 +6,7 @@ from threading import Thread
 import pytest
 
 from ran_agent.challenge.contract import requested_fields, run_budget, validate_trace
-from ran_agent.challenge.giulia_agent import GiuliaAgent, _requires_simulation
+from ran_agent.challenge.giulia_agent import GiuliaAgent
 from ran_agent.challenge.submission import write_submission
 
 
@@ -179,12 +179,10 @@ def test_simulation_acknowledgement_requires_a_result_read(services):
     ("prompt", "answer"),
     [
         ("Report the scenario. Simulation budget: 0.", {"scenario": "UMa"}),
-        ("What is the configured network scenario? Simulation budget: 1.", {"scenario": "UMa"}),
-        ("What is the configured network scenario? Simulation budget: 1 run.", {"scenario": "UMa"}),
         ("Run baseline. Simulation budget: 1.", {"status": "NOT_SOLVABLE"}),
     ],
 )
-def test_simulation_not_required_for_configuration_only_or_not_solvable(services, prompt, answer):
+def test_simulation_not_required_for_zero_budget_or_not_solvable(services, prompt, answer):
     agent, task, responses, events = services
     task["prompt"] = prompt + "\nOutput fields: `scenario`"
     responses.extend([{"tool_calls": [call("inspect_network")]}, {"content": json.dumps(answer)}])
@@ -195,19 +193,51 @@ def test_simulation_not_required_for_configuration_only_or_not_solvable(services
 
 
 @pytest.mark.parametrize(
-    ("prompt", "fields", "required"),
+    ("prompt", "field"),
     [
-        ("Compare the configured transmit power settings at sites 1 and 2.", ("tx_power_dBm",), False),
-        ("Scenario: The network's coverage varies.\nObjective: Identify the cell marked as in outage.",
-         ("cell_id",), False),
-        ("Which site gives the best coverage after the change?", ("site_id",), True),
-        ("Report the requested fields.", ("meanSINR",), True),
-        ("Find the best site.", ("total_power_kW",), True),
-        ("Scenario: Network congestion.\nObjective: Run 2 simulations and select a site.", ("site_id",), True),
+        ("Objective: Optimize coverage by choosing a configured site.\nSimulation budget: 2 runs.", "site_id"),
+        ("Run up to 2 simulations to identify the best site.", "site_id"),
+        ("Objective: Identify the best site.\nConstraints: Perform a simulation before answering.\n"
+         "Simulation budget: 1 run.", "site_id"),
+        ("Perform a simulation to identify the best site.\nSimulation budget: 1 run.", "site_id"),
+        ("Report the configured baseline transmit power.\nSimulation budget: 1 run.", "baseline_tx_power_dBm"),
+        ("What is the configured network scenario? Simulation budget: 1.", "scenario"),
+        ("What is the configured network scenario? Simulation budget: 1 run.", "scenario"),
     ],
 )
-def test_simulation_requirement_comes_from_objective_or_outputs(prompt, fields, required):
-    assert _requires_simulation(prompt + "\nSimulation budget: 2 runs.", 2, fields) is required
+def test_positive_budget_requires_simulation_for_every_prompt(services, prompt, field):
+    agent, task, responses, events = services
+    task["prompt"] = prompt + f"\nOutput fields: `{field}`"
+    assert run_budget(task) in (1, 2)
+    answer = {field: 7}
+    responses.extend([
+        {"tool_calls": [call("inspect_network")]},
+        {"content": json.dumps({field: 999})},
+        {"tool_calls": [call("run_simulation")]},
+        {"content": json.dumps(answer)},
+    ])
+    result = agent.run(task)
+    assert result["status"] == "completed"
+    assert json.loads(result["final_answer"]) == answer
+    assert ("/api/run_simulation", {}) in events
+    assert {"role": "user", "content": "Collect a successful Giulia simulation result before answering."} in result["conversation"]
+
+
+def test_unknown_budget_requires_result_without_dispatching_new_run(services):
+    agent, task, responses, events = services
+    task["prompt"] = "What is the configured network scenario?\nOutput fields: `scenario`"
+    assert run_budget(task) is None
+    responses.extend([
+        {"tool_calls": [call("inspect_network")]},
+        {"content": '{"scenario":"unverified"}'},
+        {"tool_calls": [call("run_simulation"), call("get_simulation_results", '{"sim_id":"a"}')]},
+        {"content": '{"scenario":"UMa"}'},
+    ])
+    result = agent.run(task)
+    assert result["status"] == "completed"
+    assert json.loads(result["final_answer"]) == {"scenario": "UMa"}
+    assert ("/api/get_simulation_results", {"sim_id": "a"}) in events
+    assert not any(event[0] == "/api/run_simulation" for event in events)
 
 
 def test_quota_error_stops_further_requests_and_preserves_call(services):

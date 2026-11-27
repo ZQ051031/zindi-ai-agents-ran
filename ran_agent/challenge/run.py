@@ -6,6 +6,7 @@ from pathlib import Path
 
 from ran_agent.llm import DEFAULT_MODEL
 
+from .contract import requested_fields
 from .giulia_agent import GiuliaAgent
 from .submission import write_submission
 
@@ -38,7 +39,14 @@ def main(argv=None):
     if any(not isinstance(workspaces[identity], str) or not workspaces[identity] for identity in selected):
         parser.error("Each assigned workspace must be a nonempty ID string.")
     results = {}
-    completed = write_submission(args.sample, args.output, results)
+    expected_fields = {
+        identity: requested_fields({**problems[identity], "prompt": problems[identity]["question"]})
+        for identity in selected
+    }
+    try:
+        completed = write_submission(args.sample, args.output, results, expected_fields=expected_fields)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     for identity in selected:
         problem = problems[identity]
         task = {**problem, "prompt": problem["question"], "timeout_s": args.timeout,

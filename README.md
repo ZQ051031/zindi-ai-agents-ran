@@ -1,8 +1,7 @@
 # RAN agent development core
 
 Preparation for the [Zindi AI Agents for RAN Challenge](https://zindi.africa/competitions/ai-agents-for-ran-challenge)
-(ITU x Huawei). Challenge dates: **Nov 27, 2026, 12:00** through
-**Feb 5, 2027, 21:30**, as listed by Zindi; prize pool **EUR 30,000**.
+(ITU x Huawei x GSMA). Competition window: **Nov 27, 2026–Feb 6, 2027**.
 The required base model is **Qwen/Qwen3.6-35B-A3B** on Hugging Face.
 Nothing in this repository registers, logs in to, or submits directly to Zindi.
 
@@ -31,11 +30,9 @@ policies use the same public tools and make no external LLM calls. Fault policy
 detects outages from observed status and otherwise heuristically selects low
 throughput cells as power drops; it is deliberately not a universal fault solver.
 
-Evaluation saves per-task traces, JSON metrics and Markdown. Reasoning scores are
-transparent structural heuristics, not semantic or official judging. Hidden
-reasoning blocks are stored separately and never replayed to the model. Official
-format assumptions and editable field mapping are in `ran_agent/official.py`.
-No claim about official task or submission formats is made before release.
+Development evaluation saves per-task traces, JSON metrics and Markdown.
+Reasoning scores are structural heuristics, not official judging. The local
+simulator and provisional `ran_agent/official.py` adapter are not used for Stage 1.
 
 ## Giulia setup and execution
 
@@ -94,15 +91,45 @@ Both backends apply hidden faults **after** the agent's requested changes, so
 commands cannot override an injected fault (e.g. a power drop is relative to the
 commanded power).
 
-## Official task plug-in
+## Stage 1: GiuliaAPI
 
-When the official format is released, edit `FIELD_MAPPING` in
-`ran_agent/official.py` to map JSON/CSV fields into `Task`; see `tasks/README.md`
-for the internal schema. `load_official(path)` returns tasks suitable for
-`evaluate(tasks, model="openai", out="results/official")`. Alternatively save
-mapped Task records as JSON/YAML and use the CLI's `--tasks` directory option.
-`write_submission(path, {task_id: answer})` writes the provisional `id,answer`
-CSV with JSON-encoded answers; adjust it to the released submission requirements.
-It only writes a local file, never uploads it. No official format or official
-grading compatibility is claimed yet. Traces, local results, environments,
-third-party code and map files are ignored by Git.
+Download the gated [participant resources](https://huggingface.co/datasets/netop/AI-Agents-for-RAN-Challenge)
+into a separate directory and install their requirements into the agent's
+Python environment. Set `RAN_OFFICIAL_DIR` to that directory and
+`GIULIA_API_KEY` to the assigned key in your environment. Do not put keys in
+files or use paid quota/overage. Check the included Giulia allowance before
+running the demo or all problems; both use the same allowance.
+
+For local CPU inference, build [llama.cpp](https://github.com/ggml-org/llama.cpp)
+with the `llama-server` target and download the public
+[Qwen3.6-35B-A3B UD-Q4_K_M GGUF](https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF).
+Supply the paths to `LLAMA_SERVER` and `QWEN_GGUF` (the launcher defaults to
+sibling `llama.cpp` and `ran-models` directories). The GGUF alone is roughly
+22 GB. The launcher exposes local OpenAI-compatible chat completions with
+tool calling enabled. Use the same `QWEN_PORT` for both scripts if changing the
+default of 8000.
+
+```sh
+./scripts/start_local_qwen.sh
+# In a separate terminal:
+mkdir -p results
+./scripts/run_stage1.sh --demo --output results/demo.csv
+./scripts/run_stage1.sh --problems C01 --output results/trial.csv
+./scripts/run_stage1.sh --output results/submission.csv
+.venv/bin/python "$RAN_OFFICIAL_DIR/trace_contract.py" results/submission.csv
+```
+
+Inspect the demo and trial traces before spending quota on the full run. The
+official runner saves settings and conversations in
+`results/submission_run/`. The submission uses the official template's
+`ID,Value` columns and 144 rows, including one trace per problem. Do not submit
+demo or subset files. Only the participant uploads the final CSV.
+
+`ran_agent.challenge.giulia_agent:GiuliaAgent` is the reusable challenge agent.
+It discovers workspace tools from GiuliaAPI and records each call before sending
+it. The official runner manages workspace creation and cleanup. If that runner
+is unavailable but you already have assigned workspaces, the fallback
+`python -m ran_agent.challenge.run --help` runs against a problem file, sample
+CSV and a JSON mapping of problem IDs to workspace IDs; it does not create,
+delete or share workspaces. Use the organizer's validator and official runner
+for the final submission.
